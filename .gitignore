@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+.gradle/
+.idea/
+build/
+local.properties
+*.iml
