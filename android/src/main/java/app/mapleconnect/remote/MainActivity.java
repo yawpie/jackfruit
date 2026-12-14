@@ -1,0 +1,501 @@
+package app.mapleconnect.remote;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputFilter;
+import android.text.TextUtils;
+import android.view.View;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import com.google.zxing.integration.android.IntentIntegrator;
+import com.google.zxing.integration.android.IntentResult;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import javax.net.ssl.SSLException;
+
+public final class MainActivity extends Activity {
+    private static final int BACKGROUND = Color.rgb(21, 20, 19);
+    private static final int SURFACE = Color.rgb(39, 35, 33);
+    private static final int TEXT = Color.rgb(251, 242, 236);
+    private static final int SUBTLE = Color.rgb(202, 189, 183);
+    private static final int ACCENT = Color.rgb(255, 164, 139);
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final Runnable poll = this::poll;
+    private SharedPreferences preferences;
+    private Remote remote;
+    private boolean foreground;
+    private boolean pairing;
+    private boolean polling;
+    private boolean commandPending;
+    private boolean online;
+    private boolean playing;
+    private boolean hasTrack;
+    private boolean hasUpcoming;
+    private String shownQueue;
+    private TextView connection;
+    private TextView pairHelp;
+    private TextView playback;
+    private TextView title;
+    private TextView artists;
+    private View player;
+    private View queue;
+    private LinearLayout queueItems;
+    private Button pair;
+    private Button play;
+    private Button next;
+    private Button add;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        preferences = getSharedPreferences("bridge", MODE_PRIVATE);
+        remote = Remote.restore(preferences);
+        buildScreen();
+        connection.setText(remote == null ? R.string.unpaired : R.string.connecting);
+        updateControls();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        foreground = true;
+        schedulePoll(0);
+    }
+
+    @Override
+    protected void onStop() {
+        foreground = false;
+        online = false;
+        main.removeCallbacks(poll);
+        updateControls();
+        super.onStop();
+    }
+
+    @Override
+    protected void onDestroy() {
+        io.shutdownNow();
+        main.removeCallbacksAndMessages(null);
+        super.onDestroy();
+    }
+
+    private void startScanner() {
+        new IntentIntegrator(this)
+                .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
+                .setPrompt(getString(R.string.scan_prompt))
+                .setBeepEnabled(false)
+                .setOrientationLocked(false)
+                .initiateScan();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        IntentResult scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data);
+        if (scan == null || scan.getContents() == null || remote != null || pairing) {
+            return;
+        }
+        pairing = true;
+        connection.setText(R.string.pairing);
+        updateControls();
+        io.execute(() -> {
+            try {
+                Remote paired = Remote.pair(scan.getContents());
+                main.post(() -> {
+                    if (isDestroyed()) {
+                        return;
+                    }
+                    paired.save(preferences);
+                    remote = paired;
+                    pairing = false;
+                    connection.setText(R.string.connecting);
+                    updateControls();
+                    schedulePoll(0);
+                });
+            } catch (IllegalArgumentException error) {
+                main.post(() -> finishPairFailure(R.string.invalid_qr));
+            } catch (Exception error) {
+                main.post(() -> finishPairFailure(R.string.pair_failed));
+            }
+        });
+    }
+
+    private void finishPairFailure(int message) {
+        if (!isDestroyed()) {
+            pairing = false;
+            connection.setText(message);
+            updateControls();
+        }
+    }
+
+    private void forget(int message) {
+        main.removeCallbacks(poll);
+        remote = null;
+        preferences.edit().clear().apply();
+        online = false;
+        playing = false;
+        hasTrack = false;
+        hasUpcoming = false;
+        shownQueue = null;
+        title.setText(R.string.no_track);
+        artists.setText("");
+        playback.setText(R.string.idle);
+        queueItems.removeAllViews();
+        connection.setText(message);
+        updateControls();
+    }
+
+    private void schedulePoll(long delay) {
+        main.removeCallbacks(poll);
+        if (foreground && remote != null && !commandPending && !polling) {
+            main.postDelayed(poll, delay);
+        }
+    }
+
+    private void poll() {
+        Remote target = remote;
+        if (target == null || commandPending || !foreground) {
+            return;
+        }
+        polling = true;
+        io.execute(() -> {
+            try {
+                JSONObject state = target.state();
+                main.post(() -> finishPoll(target, state, null));
+            } catch (Exception error) {
+                main.post(() -> finishPoll(target, null, error));
+            }
+        });
+    }
+
+    private void finishPoll(Remote target, JSONObject state, Exception error) {
+        polling = false;
+        if (isDestroyed()) {
+            return;
+        }
+        if (remote == target && foreground) {
+            if (error == null) {
+                renderState(state);
+                online = true;
+                String address = getString(R.string.connected, target.address());
+                if (!address.contentEquals(connection.getText())) {
+                    connection.setText(address);
+                }
+            } else {
+                showConnectionError(error);
+            }
+            updateControls();
+        }
+        schedulePoll(1000);
+    }
+
+    private void showConnectionError(Exception error) {
+        online = false;
+        if (error instanceof Remote.HttpError) {
+            int status = ((Remote.HttpError) error).status;
+            if (status == 401) {
+                forget(R.string.pair_again);
+                return;
+            }
+            if (status == 503) {
+                connection.setText(R.string.desktop_closed);
+                return;
+            }
+        }
+        connection.setText(error instanceof SSLException ? R.string.identity_changed : R.string.connection_lost);
+    }
+
+    private void send(String name, String query, boolean local) {
+        Remote target = remote;
+        if (target == null || !online || commandPending) {
+            return;
+        }
+        commandPending = true;
+        main.removeCallbacks(poll);
+        updateControls();
+        io.execute(() -> {
+            Exception failure = null;
+            try {
+                target.command(name, query, local);
+            } catch (Exception error) {
+                failure = error;
+            }
+            Exception result = failure;
+            main.post(() -> {
+                commandPending = false;
+                if (isDestroyed()) {
+                    return;
+                }
+                online = false;
+                if (result != null && remote == target && foreground) {
+                    if (result instanceof Remote.HttpError && ((Remote.HttpError) result).status == 422) {
+                        Toast.makeText(this, R.string.queue_failed, Toast.LENGTH_LONG).show();
+                    } else {
+                        showConnectionError(result);
+                        Toast.makeText(this, R.string.command_failed, Toast.LENGTH_LONG).show();
+                    }
+                }
+                updateControls();
+                schedulePoll(0);
+            });
+        });
+    }
+
+    private void renderState(JSONObject state) {
+        JSONObject current = state.optJSONObject("current");
+        JSONObject track = current == null ? null : current.optJSONObject("track");
+        String status = current == null ? "" : current.optString("state");
+        hasTrack = track != null;
+        playing = status.equals("playing") || status.equals("loading");
+        title.setText(hasTrack ? track.optString("title") : getString(R.string.no_track));
+        artists.setText(artistNames(track));
+        playback.setText(switch (status) {
+            case "playing" -> R.string.playing;
+            case "paused" -> R.string.paused;
+            case "loading" -> R.string.loading;
+            default -> R.string.idle;
+        });
+        play.setText(playing ? R.string.pause : R.string.play);
+
+        JSONArray upcoming = state.optJSONArray("upcoming");
+        JSONArray previous = state.optJSONArray("previous");
+        boolean truncated = state.optBoolean("truncated");
+        hasUpcoming = upcoming != null && upcoming.length() > 0;
+        String snapshot = String.valueOf(upcoming) + previous + truncated;
+        if (snapshot.equals(shownQueue)) {
+            return;
+        }
+        shownQueue = snapshot;
+        queueItems.removeAllViews();
+        addTracks(R.string.upcoming, upcoming);
+        addTracks(R.string.previous, previous);
+        if (queueItems.getChildCount() == 0) {
+            queueItems.addView(text(getString(R.string.queue_empty), 15, SUBTLE, false));
+        }
+        if (truncated) {
+            queueItems.addView(text(getString(R.string.queue_truncated), 14, SUBTLE, false));
+        }
+    }
+
+    private void addTracks(int label, JSONArray tracks) {
+        if (tracks == null || tracks.length() == 0) {
+            return;
+        }
+        TextView heading = text(getString(label), 14, ACCENT, true);
+        heading.setPadding(0, dp(12), 0, dp(4));
+        queueItems.addView(heading);
+        for (int index = 0; index < tracks.length(); index++) {
+            JSONObject track = tracks.optJSONObject(index);
+            if (track != null) {
+                TextView row = text(track.optString("title"), 16, TEXT, false);
+                row.setPadding(0, dp(8), 0, 0);
+                queueItems.addView(row);
+                String performer = artistNames(track);
+                if (!performer.isEmpty()) {
+                    queueItems.addView(text(performer, 14, SUBTLE, false));
+                }
+            }
+        }
+    }
+
+    private String artistNames(JSONObject track) {
+        List<String> names = new ArrayList<>();
+        JSONArray artists = track == null ? null : track.optJSONArray("artists");
+        if (artists != null) {
+            for (int index = 0; index < artists.length(); index++) {
+                names.add(artists.optString(index));
+            }
+        }
+        return TextUtils.join(", ", names);
+    }
+
+    private void updateControls() {
+        boolean paired = remote != null;
+        boolean canSend = online && !commandPending;
+        pair.setText(paired ? R.string.forget : R.string.pair);
+        pair.setEnabled(!pairing && !commandPending);
+        pairHelp.setVisibility(paired ? View.GONE : View.VISIBLE);
+        player.setVisibility(paired ? View.VISIBLE : View.GONE);
+        queue.setVisibility(paired ? View.VISIBLE : View.GONE);
+        play.setEnabled(canSend && (hasTrack || hasUpcoming));
+        next.setEnabled(canSend && (hasTrack || hasUpcoming));
+        add.setEnabled(canSend);
+    }
+
+    private void addDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(22), 0, dp(22), 0);
+        EditText query = new EditText(this);
+        query.setHint(R.string.query);
+        query.setSingleLine(true);
+        query.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});
+        form.addView(query);
+        CheckBox local = new CheckBox(this);
+        local.setText(R.string.local_library);
+        form.addView(local);
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(R.string.add_last)
+                .setView(form)
+                .setPositiveButton(R.string.add, null)
+                .setNegativeButton(R.string.add_next, null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view ->
+                    submitQuery(dialog, query, local, "add"));
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(view ->
+                    submitQuery(dialog, query, local, "play-next"));
+        });
+        dialog.show();
+    }
+
+    private void submitQuery(AlertDialog dialog, EditText field, CheckBox local, String command) {
+        String query = field.getText().toString().trim();
+        if (query.isEmpty()) {
+            field.setError(getString(R.string.query_required));
+            return;
+        }
+        if (!online) {
+            Toast.makeText(this, R.string.connection_lost, Toast.LENGTH_LONG).show();
+            return;
+        }
+        dialog.dismiss();
+        send(command, query, local.isChecked());
+    }
+
+    private void buildScreen() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(BACKGROUND);
+        scroll.setFillViewport(true);
+        scroll.setClipToPadding(false);
+        scroll.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
+                    insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            return insets.consumeSystemWindowInsets();
+        });
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(22), dp(28), dp(22), dp(28));
+        scroll.addView(content);
+        setContentView(scroll);
+
+        TextView heading = text(getString(R.string.app_name), 32, TEXT, true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            heading.setAccessibilityHeading(true);
+        }
+        content.addView(heading);
+        connection = text("", 15, ACCENT, false);
+        connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        content.addView(connection);
+        pairHelp = text(getString(R.string.pair_help), 16, SUBTLE, false);
+        below(content, pairHelp, 14);
+        pair = button(R.string.pair, true);
+        pair.setOnClickListener(view -> {
+            if (remote == null) {
+                startScanner();
+            } else {
+                forget(R.string.unpaired);
+            }
+        });
+        below(content, pair, 14);
+
+        LinearLayout card = card();
+        player = card;
+        playback = text(getString(R.string.idle), 14, ACCENT, true);
+        card.addView(playback);
+        title = text(getString(R.string.no_track), 25, TEXT, true);
+        below(card, title, 8);
+        artists = text("", 16, SUBTLE, false);
+        card.addView(artists);
+        play = button(R.string.play, true);
+        play.setOnClickListener(view -> send(playing ? "pause" : "play", null, false));
+        next = button(R.string.next, false);
+        next.setOnClickListener(view -> send("next", null, false));
+        below(card, play, 16);
+        below(card, next, 8);
+        below(content, card, 24);
+
+        LinearLayout list = card();
+        queue = list;
+        TextView listHeading = text(getString(R.string.queue), 22, TEXT, true);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            listHeading.setAccessibilityHeading(true);
+        }
+        list.addView(listHeading);
+        add = button(R.string.add, false);
+        add.setOnClickListener(view -> addDialog());
+        below(list, add, 10);
+        queueItems = new LinearLayout(this);
+        queueItems.setOrientation(LinearLayout.VERTICAL);
+        below(list, queueItems, 8);
+        below(content, list, 14);
+    }
+
+    private LinearLayout card() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(SURFACE);
+        background.setCornerRadius(dp(20));
+        card.setBackground(background);
+        return card;
+    }
+
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextColor(color);
+        view.setTextSize(size);
+        if (bold) {
+            view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        }
+        return view;
+    }
+
+    private Button button(int label, boolean primary) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setMinHeight(dp(48));
+        int[][] states = {{-android.R.attr.state_enabled}, {}};
+        button.setTextColor(new ColorStateList(states, new int[]{SUBTLE, primary ? BACKGROUND : TEXT}));
+        button.setBackgroundTintList(new ColorStateList(states,
+                new int[]{Color.rgb(62, 56, 53), primary ? ACCENT : Color.rgb(77, 64, 59)}));
+        return button;
+    }
+
+    private void below(LinearLayout parent, View view, int margin) {
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
+        layout.topMargin = dp(margin);
+        parent.addView(view, layout);
+    }
+
+    private int dp(int size) {
+        return Math.round(size * getResources().getDisplayMetrics().density);
+    }
+}
