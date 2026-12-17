@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Maple Connect</string>
+    <string name="app_name">Jackfruit</string>
     <string name="pair">Pindai QR</string>
     <string name="forget">Lepas perangkat</string>
-    <string name="pair_help">Buka bridge di PC, lalu pindai QR saat HP dan PC terhubung ke jaringan yang sama.</string>
-    <string name="scan_prompt">Arahkan kamera ke QR Maple Connect</string>
+    <string name="pair_help">Buka Sonora di PC (Pengaturan → Pemutaran → Jackfruit), lalu pindai QR saat HP dan PC terhubung ke jaringan Wi-Fi yang sama.</string>
+    <string name="scan_prompt">Arahkan kamera ke QR Jackfruit</string>
     <string name="pairing">Memasangkan…</string>
     <string name="connecting">Menghubungkan…</string>
     <string name="unpaired">Belum terhubung</string>
     <string name="connected">Terhubung ke %1$s</string>
     <string name="connection_lost">PC tidak terjangkau. Mencoba ulang…</string>
     <string name="pair_failed">Pairing gagal. Periksa jaringan dan pindai QR yang baru.</string>
-    <string name="invalid_qr">QR ini bukan kode pairing Maple Connect.</string>
+    <string name="invalid_qr">QR ini bukan kode pairing Jackfruit.</string>
     <string name="pair_again">Akses berakhir. Pindai QR baru.</string>
-    <string name="identity_changed">Identitas bridge berubah. Pindai QR baru.</string>
-    <string name="desktop_closed">Maple Desktop tidak merespons. Buka Maple di PC.</string>
+    <string name="identity_changed">Identitas sesi berubah. Pindai QR baru.</string>
+    <string name="desktop_closed">Sonora tidak merespons. Buka Sonora di PC.</string>
     <string name="command_failed">Perintah gagal. Periksa status desktop sebelum mencoba lagi.</string>
-    <string name="queue_failed">Maple gagal menemukan atau menambahkan lagu.</string>
+    <string name="queue_failed">Sonora gagal menemukan atau menambahkan lagu.</string>
     <string name="playing">Sedang diputar di PC</string>
     <string name="paused">Dijeda di PC</string>
     <string name="loading">Memuat lagu di PC…</string>

@@ -1,4 +1,4 @@
-package app.mapleconnect.remote;
+package app.jackfruit.remote;
 
 import android.content.SharedPreferences;
 
@@ -49,7 +49,7 @@ final class Remote {
         if (host == null || !IPV4.matcher(host).matches() || port < 1 || port > 65535
                 || fingerprint == null || !FINGERPRINT.matcher(fingerprint).matches()
                 || token != null && !TOKEN.matcher(token).matches()) {
-            throw new IllegalArgumentException("Invalid Maple Connect endpoint");
+            throw new IllegalArgumentException("Invalid Jackfruit endpoint");
         }
         for (String octet : host.split("\\.")) {
             if (Integer.parseInt(octet) > 255) {
@@ -65,9 +65,9 @@ final class Remote {
 
     static Remote pair(String qr) throws IOException, JSONException {
         String[] parts = qr.split(":", -1);
-        if (parts.length != 6 || !parts[0].equals("maple-connect") || !parts[1].equals("1")
+        if (parts.length != 6 || !parts[0].equals("jackfruit") || !parts[1].equals("1")
                 || !parts[3].matches("[0-9]{1,5}") || !TOKEN.matcher(parts[5]).matches()) {
-            throw new IllegalArgumentException("Invalid Maple Connect QR");
+            throw new IllegalArgumentException("Invalid Jackfruit QR");
         }
         Remote endpoint = new Remote(parts[2], Integer.parseInt(parts[3]), parts[4], null);
         JSONObject response = endpoint.request("/v1/pair", new JSONObject().put("code", parts[5]));

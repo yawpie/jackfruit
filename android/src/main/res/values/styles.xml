@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.MapleConnect" parent="android:style/Theme.Material.NoActionBar">
+    <style name="Theme.Jackfruit" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">#151413</item>
         <item name="android:colorAccent">#FFA48B</item>
         <item name="android:windowLightStatusBar">false</item>

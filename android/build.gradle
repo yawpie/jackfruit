@@ -3,11 +3,11 @@ plugins {
 }
 
 android {
-    namespace 'app.mapleconnect.remote'
+    namespace 'app.jackfruit.remote'
     compileSdk 36
 
     defaultConfig {
-        applicationId 'app.mapleconnect.remote'
+        applicationId 'app.jackfruit.remote'
         minSdk 24
         targetSdk 36
         versionCode 1

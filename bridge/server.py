@@ -28,7 +28,7 @@ class RequestError(Exception):
         self.status = status
 
 
-class Maple:
+class Sonora:
     def __init__(self, cli):
         self.cli = cli
         self.lock = threading.Lock()
@@ -40,12 +40,12 @@ class Maple:
                 timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
         except (OSError, subprocess.TimeoutExpired, UnicodeError) as error:
-            raise RequestError(503, "Maple CLI did not answer.") from error
+            raise RequestError(503, "Sonora CLI did not answer.") from error
         if result.returncode == 3:
-            raise RequestError(503, "Open Maple Desktop to continue.")
+            raise RequestError(503, "Open Sonora to continue.")
         if result.returncode:
             status = 422 if arguments[0] in ("add", "play-next") else 503
-            message = "Maple could not queue that song." if status == 422 else "Maple CLI refused the request."
+            message = "Sonora could not queue that song." if status == 422 else "Sonora CLI refused the request."
             raise RequestError(status, message)
         return result.stdout
 
@@ -66,7 +66,7 @@ class Maple:
                     "truncated": queue["truncated"],
                 }
             except (ValueError, KeyError, TypeError) as error:
-                raise RequestError(503, "Maple CLI returned an unsupported response.") from error
+                raise RequestError(503, "Sonora CLI returned an unsupported response.") from error
 
     def command(self, body):
         name = body.get("name")
@@ -92,10 +92,10 @@ def track(item):
 
 
 class Bridge(ThreadingHTTPServer):
-    def __init__(self, address, maple, context):
+    def __init__(self, address, sonora, context):
         super().__init__(address, Handler)
         self.socket = context.wrap_socket(self.socket, server_side=True, do_handshake_on_connect=False)
-        self.maple = maple
+        self.sonora = sonora
         self.pair_code = secrets.token_urlsafe(32)
         self.pair_deadline = time.monotonic() + 300
         self.token = None
@@ -159,11 +159,11 @@ class Handler(BaseHTTPRequestHandler):
             if route == ("POST", "/v1/pair"):
                 body = {"token": self.server.pair(self.read_body().get("code"))}
             elif not self.authorized():
-                raise RequestError(401, "Pair with Maple Desktop again.")
+                raise RequestError(401, "Pair with Sonora again.")
             elif route == ("GET", "/v1/state"):
-                body = self.server.maple.state()
+                body = self.server.sonora.state()
             elif route == ("POST", "/v1/command"):
-                self.server.maple.command(self.read_body())
+                self.server.sonora.command(self.read_body())
                 body = {}
             else:
                 raise RequestError(404, "Unknown route.")
@@ -176,7 +176,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def tls_identity(ip):
     key = ec.generate_private_key(ec.SECP256R1())
-    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Maple Connect")])
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Jackfruit")])
     now = datetime.now(timezone.utc)
     certificate = (
         x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
@@ -207,24 +207,24 @@ def lan_ip():
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Pair an Android phone with Maple Desktop over the LAN.")
-    parser.add_argument("--maple", default="maple", help="Path to the Maple Desktop CLI")
+    parser = argparse.ArgumentParser(description="Pair an Android phone with Sonora over the LAN.")
+    parser.add_argument("--sonora", default="sonora", help="Path to the Sonora CLI")
     parser.add_argument("--ip", type=ipaddress.IPv4Address, help="Bind to this LAN IPv4 address")
     parser.add_argument("--port", default=8765, type=int)
     args = parser.parse_args()
-    cli = shutil.which(args.maple)
+    cli = shutil.which(args.sonora)
     if cli is None or Path(cli).suffix.lower() in (".cmd", ".bat"):
-        parser.error("Pass the Maple CLI executable with --maple.")
+        parser.error("Pass the Sonora CLI executable with --sonora.")
     try:
         ip = args.ip or ipaddress.IPv4Address(lan_ip())
         if ip.is_unspecified or ip.is_multicast or not 1 <= args.port <= 65535:
             parser.error("Choose a concrete LAN IPv4 address and a port from 1 to 65535.")
         context, certificate = tls_identity(ip)
-        with Bridge((str(ip), args.port), Maple(cli), context) as bridge:
+        with Bridge((str(ip), args.port), Sonora(cli), context) as bridge:
             fingerprint = certificate.fingerprint(hashes.SHA256()).hex()
             qr = qrcode.QRCode(border=4)
-            qr.add_data(f"maple-connect:1:{ip}:{args.port}:{fingerprint}:{bridge.pair_code}")
-            print(f"Maple Connect is listening on {ip}:{args.port}. Scan within 5 minutes.")
+            qr.add_data(f"jackfruit:1:{ip}:{args.port}:{fingerprint}:{bridge.pair_code}")
+            print(f"Jackfruit bridge is listening on {ip}:{args.port}. Scan within 5 minutes.")
             qr.print_ascii(invert=True)
             print("Ctrl+C stops the bridge and revokes access.", flush=True)
             bridge.serve_forever()

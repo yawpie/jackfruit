@@ -1,4 +1,4 @@
-package app.mapleconnect.remote;
+package app.jackfruit.remote;
 
 import android.app.Activity;
 import android.app.AlertDialog;

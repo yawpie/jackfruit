@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives.serialization import Encoding
 
-from server import Bridge, Maple, tls_identity
+from server import Bridge, Sonora, tls_identity
 
 
 class BridgeTest(unittest.TestCase):
@@ -18,24 +18,24 @@ class BridgeTest(unittest.TestCase):
         ip = ipaddress.IPv4Address("127.0.0.1")
         context, certificate = tls_identity(ip)
         self.client_tls = ssl.create_default_context(cadata=certificate.public_bytes(Encoding.PEM).decode())
-        self.server = Bridge((str(ip), 0), Maple("fake-maple"), context)
+        self.server = Bridge((str(ip), 0), Sonora("fake-sonora"), context)
         thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join)
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
-        self.track = {"id": "private", "cover": "C:/private", "title": "First", "artists": ["Maple"]}
+        self.track = {"id": "private", "cover": "C:/private", "title": "First", "artists": ["Sonora"]}
         self.current = {"state": "playing", "track": self.track}
         self.queue = {
             "previous": [], "current": {"track": self.track},
             "upcoming": [{"track": {"title": "Second", "artists": []}}], "truncated": False,
         }
         self.arguments = []
-        runner = patch("server.subprocess.run", side_effect=self.maple_cli)
+        runner = patch("server.subprocess.run", side_effect=self.sonora_cli)
         runner.start()
         self.addCleanup(runner.stop)
 
-    def maple_cli(self, args, **kwargs):
+    def sonora_cli(self, args, **kwargs):
         self.arguments.append(args[1:])
         current, queue = self.current, self.queue
         if args[1] == "next":
