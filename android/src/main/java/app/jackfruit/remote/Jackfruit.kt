@@ -20,7 +20,7 @@ internal data class UiState(
     val playback: Playback = Playback(),
     val audioAvailable: Boolean = false,
     val streaming: Boolean = false,
-    val revision: Long = 0,
+    val seekCount: Long = 0,
 ) {
     val ready get() = !busy && connection == R.string.connected
 }
@@ -43,7 +43,7 @@ internal class RemoteStore(context: Context) {
                 while (active && isActive) {
                     val target = client
                     if (target != null && !ui.value.busy) {
-                        requests.withLock { refresh(target, false) }
+                        requests.withLock { refresh(target) }
                     }
                     delay(1000)
                 }
@@ -84,19 +84,20 @@ internal class RemoteStore(context: Context) {
         ui.value = ui.value.copy(connection = message, busy = false, streaming = false)
     }
 
-    private suspend fun refresh(target: SonoraClient, afterCommand: Boolean) {
+    private suspend fun refresh(target: SonoraClient, command: String? = null) {
         try {
             val (playback, audio) = withContext(Dispatchers.IO) {
                 val json = target.state()
                 json.playback() to json.optBoolean("audio")
             }
             val old = ui.value
-            if (client !== target || old.busy && !afterCommand) return
+            if (client !== target || old.busy && command == null) return
             ui.value = old.copy(connection = R.string.connected, busy = false,
-                playback = playback, audioAvailable = audio, revision = old.revision + 1)
+                playback = playback, audioAvailable = audio,
+                seekCount = if (command == "seek") old.seekCount + 1 else old.seekCount)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            if (client === target && (!ui.value.busy || afterCommand)) failed(e)
+            if (client === target && (!ui.value.busy || command != null)) failed(e)
         }
     }
 
@@ -118,7 +119,7 @@ internal class RemoteStore(context: Context) {
                         return@withLock
                     }
                 }
-                refresh(target, true)
+                refresh(target, name)
             }
         }
     }

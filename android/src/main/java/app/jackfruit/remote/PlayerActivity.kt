@@ -1,5 +1,6 @@
 package app.jackfruit.remote
 
+import android.content.Intent
 import android.os.Bundle
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -18,6 +19,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
@@ -99,6 +101,17 @@ private fun Screen(state: UiState, remote: RemoteStore, scan: () -> Unit) {
             return@LazyColumn
         }
         item { PlayerCard(state, remote) }
+        if (state.audioAvailable || state.streaming) item {
+            val context = LocalContext.current
+            val enabled = state.streaming || state.ready && playback.playing
+            Row(Modifier.fillMaxWidth().toggleable(state.streaming, enabled = enabled) { listen ->
+                remote.stream(listen)
+                if (listen) context.startService(Intent(context, PlaybackService::class.java))
+            }, verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.audio_phone), Modifier.weight(1f))
+                Switch(checked = state.streaming, onCheckedChange = null, enabled = enabled)
+            }
+        }
         item {
             Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.queue), Modifier.weight(1f).semantics { heading() },
@@ -152,6 +165,7 @@ private fun PlayerCard(state: UiState, remote: RemoteStore) {
             val seconds = drag?.roundToInt() ?: p.position
             val seekLabel = stringResource(R.string.seek)
             Slider(value = drag ?: p.position.coerceAtMost(p.duration).toFloat(),
+                colors = SliderDefaults.colors(inactiveTrackColor = colors.onSurfaceVariant.copy(alpha = 0.3f)),
                 onValueChange = { drag = it }, valueRange = 0f..p.duration.coerceAtLeast(1).toFloat(),
                 enabled = state.ready && p.seekUid != null,
                 modifier = Modifier.semantics { contentDescription = seekLabel },

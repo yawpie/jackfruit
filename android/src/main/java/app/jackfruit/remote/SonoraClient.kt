@@ -58,18 +58,27 @@ internal class SonoraClient private constructor(
         request("/v1/command", JSONObject(arguments).put("name", name))
     }
 
+    private fun connection(path: String) =
+        (URL("https", host, port, path).openConnection(Proxy.NO_PROXY) as HttpsURLConnection).apply {
+            sslSocketFactory = sockets
+            instanceFollowRedirects = false
+            useCaches = false
+            connectTimeout = 3000
+            readTimeout = 18000
+            setRequestProperty("Connection", "close")
+            token?.let { setRequestProperty("Authorization", "Bearer $it") }
+        }
+
+    fun audio() = connection("/v1/audio.wav").apply {
+        readTimeout = 6000
+        setRequestProperty("Accept", "audio/wav")
+    }
+
     private fun request(path: String, body: JSONObject? = null): JSONObject {
-        val connection = URL("https", host, port, path).openConnection(Proxy.NO_PROXY) as HttpsURLConnection
+        val connection = connection(path)
         try {
             with(connection) {
-                sslSocketFactory = sockets
-                instanceFollowRedirects = false
-                useCaches = false
-                connectTimeout = 3000
-                readTimeout = 18000
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("Connection", "close")
-                token?.let { setRequestProperty("Authorization", "Bearer $it") }
                 if (body != null) {
                     val data = body.toString().toByteArray()
                     requestMethod = "POST"

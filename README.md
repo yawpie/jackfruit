@@ -2,7 +2,19 @@
 
 Jackfruit is an Android remote for Sonora on the same local Wi-Fi network. Your PC plays the
 music and holds the queue. Android shows the current song, play/pause state, upcoming songs, and
-recent queue history. While the remote is open, it refreshes the desktop state about once per second.
+recent queue history. The Kotlin and Compose client refreshes desktop state about once per second
+while open or streaming.
+
+## Listen on your phone
+
+Start playback on Sonora, then enable **Dengarkan juga di HP** in Jackfruit. The switch appears
+when Sonora's built-in server has a local audio output. The standalone CLI bridge and older
+servers support remote control only. Playback continues in the background with Android media
+controls. Turn the switch off to stop phone audio while keeping the desktop playing.
+
+Sonora sends live stereo PCM over the paired HTTPS connection. Phone audio trails the PC by
+the network and playback buffer. Lower Sonora's volume to hear just the phone. Seeking, pausing
+and changing songs affect both devices. Sonora must stay open.
 
 ## Pair with Sonora
 
@@ -34,5 +46,5 @@ song match at the end of the queue or after the current song. Enable **Cari di k
 to search Sonora's local library. Changes made directly in Sonora appear on the phone on the next
 refresh.
 
-**Lepas perangkat** clears the pairing on Android. To revoke access from the PC and issue another
+**Lepas** clears the pairing on Android. To revoke access from the PC and issue another
 pairing QR, click **Disconnect** in Sonora (or stop and restart the bridge).
