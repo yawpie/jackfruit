@@ -28,6 +28,9 @@
     <string name="next">Berikutnya</string>
     <string name="prev">Sebelumnya</string>
     <string name="seek">Posisi pemutaran</string>
+    <string name="audio_phone">Dengarkan juga di HP</string>
+    <string name="audio_failed">Audio dari PC terputus. Coba lagi.</string>
+    <string name="dismiss">Batal</string>
     <string name="queue">Antrean</string>
     <string name="upcoming">Akan diputar</string>
     <string name="previous">Sudah diputar</string>
