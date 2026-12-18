@@ -47,7 +47,7 @@ private val colors = darkColorScheme(
     onSurfaceVariant = Color(0xFFCABDB7),
 )
 
-class PlayerActivity : ComponentActivity() {
+class MainActivity : ComponentActivity() {
     private val remote get() = (application as Jackfruit).remote
     private val scan = registerForActivityResult(ScanContract()) { result ->
         result.contents?.let(remote::pair)
@@ -57,7 +57,7 @@ class PlayerActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                remote.messages.collect { Toast.makeText(this@PlayerActivity, it, Toast.LENGTH_LONG).show() }
+                remote.messages.collect { Toast.makeText(this@MainActivity, it, Toast.LENGTH_LONG).show() }
             }
         }
         setContent {

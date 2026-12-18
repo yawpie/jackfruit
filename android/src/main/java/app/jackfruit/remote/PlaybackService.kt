@@ -68,7 +68,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         controls = SonoraPlayer(remote)
-        val open = PendingIntent.getActivity(this, 0, Intent(this, PlayerActivity::class.java),
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         session = MediaSession.Builder(this, controls).setSessionActivity(open).build()
         addSession(session)
