@@ -39,7 +39,8 @@ class BridgeTest(unittest.TestCase):
         self.arguments.append(args[1:])
         current, queue = self.current, self.queue
         if args[1] == "next":
-            current["track"] = queue["upcoming"].pop(0)["track"]
+            queue["current"] = queue["upcoming"].pop(0)
+            current["track"] = queue["current"]["track"]
         if args[1] in ("play", "pause"):
             current["state"] = "playing" if args[1] == "play" else "paused"
         value = {"current": current, "queue": queue}.get(args[1])
@@ -100,6 +101,21 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(400, self.request("/v1/command", {"name": "select"}, token)[0])
         self.assertEqual(200, self.request("/v1/command", {"name": "previous"}, token)[0])
         self.assertEqual(["prev"], self.arguments[-1])
+
+    def test_seek_is_bound_to_current_row_and_uses_seconds(self):
+        self.queue["current"]["uid"] = "row-2"
+        self.track["duration"] = 123
+        self.current.update(position=11, state="paused")
+        remote = self.server.sonora
+        current = remote.state()["current"]
+        self.assertEqual(("row-2", 11, 123), (current["uid"], current["position"], current["duration"]))
+        for seconds in (0, 65, 123):
+            remote.command({"name": "seek", "uid": current["uid"], "position": seconds})
+            self.assertEqual(["queue", "seek", "--", "row-2", str(seconds)], self.arguments[-1])
+        _, result = self.request("/v1/pair", {"code": self.server.pair_code})
+        for invalid in (True, -1, 2.5, "3", None, 2**31):
+            body = {"name": "seek", "uid": "row-2", "position": invalid}
+            self.assertEqual(400, self.request("/v1/command", body, result["token"])[0])
 
     def test_expired_code_cannot_pair(self):
         self.server.pair_deadline = time.monotonic() - 1

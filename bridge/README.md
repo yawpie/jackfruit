@@ -3,7 +3,8 @@
 Optional standalone LAN bridge for Jackfruit when you want to pair from the terminal instead of
 Sonora's built-in **Settings → Playback → Jackfruit** pairing UI.
 
-Use Python 3.10 or newer and a Sonora build with `current --json` and `queue --json`.
+Use Python 3.10 or newer and a Sonora build with `current --json`, `queue --json`,
+`queue select` and `queue seek`.
 Open Sonora under the same user account as the bridge.
 
 ```powershell
@@ -21,7 +22,7 @@ If automatic interface selection picks the wrong address, specify the PC's LAN I
 `--ip`. The default port is TCP 8765. If the OS firewall prompts, allow traffic on the private
 network. Keep the port local to that network.
 
-The bridge forwards explicit play, pause, next, add, and play-next commands to Sonora. For add and
+The bridge forwards playback, queue selection and seek commands to Sonora. For add and
 play-next, Sonora chooses the best song match from the active provider or the desktop's local library.
 The status endpoint reads current playback and the queue from Sonora on each request.
 

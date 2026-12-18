@@ -27,7 +27,9 @@ You can also install the debug APK directly on your phone. Open **Jackfruit**, t
 **Pindai QR**, and allow camera access. Scan the QR shown by Sonora (or the bridge) while both
 devices are on the same Wi-Fi network.
 
-Tap **Putar**, **Jeda**, or **Berikutnya** to control Sonora. Use **Tambah** to queue the best
+Use a Sonora build with Jackfruit queue selection and seeking. Tap a song in either queue section
+to play it, or use the previous, play/pause and next controls. Drag the progress bar to seek once
+the duration is available. Use **Tambah** to queue the best
 song match at the end of the queue or after the current song. Enable **Cari di koleksi lokal PC**
 to search Sonora's local library. Changes made directly in Sonora appear on the phone on the next
 refresh.

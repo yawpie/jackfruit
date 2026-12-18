@@ -26,6 +26,7 @@
     <string name="pause">Jeda</string>
     <string name="next">Berikutnya</string>
     <string name="prev">Sebelumnya</string>
+    <string name="seek">Posisi pemutaran</string>
     <string name="queue">Antrean</string>
     <string name="upcoming">Akan diputar</string>
     <string name="previous">Sudah diputar</string>

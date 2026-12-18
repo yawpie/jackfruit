@@ -44,9 +44,11 @@ class Sonora:
         if result.returncode == 3:
             raise RequestError(503, "Open Sonora to continue.")
         if result.returncode:
-            status = 422 if arguments[0] in ("add", "play-next") else 503
-            message = "Sonora could not queue that song." if status == 422 else "Sonora CLI refused the request."
-            raise RequestError(status, message)
+            if arguments[0] in ("add", "play-next"):
+                raise RequestError(422, "Sonora could not queue that song.")
+            if arguments[:2] in (("queue", "select"), ("queue", "seek")):
+                raise RequestError(422, "Sonora could not control that queue entry.")
+            raise RequestError(503, "Sonora CLI refused the request.")
         return result.stdout
 
     def state(self):
@@ -54,18 +56,27 @@ class Sonora:
             try:
                 current = json.loads(self.run("current", "--json"))
                 queue = json.loads(self.run("queue", "--json"))
+                row = queue.get("current") or {}
+                if (current or {}).get("track") != row.get("track"):
+                    # Playback may have advanced between the two CLI calls.
+                    current = json.loads(self.run("current", "--json"))
+                    if (current or {}).get("track") != row.get("track"):
+                        raise RequestError(503, "Playback changed during refresh.")
                 upcoming = queue["upcoming"]
                 previous = queue["previous"]
                 return {
                     "current": None if current is None else {
                         "state": current["state"],
+                        "uid": row.get("uid"),
+                        "position": current.get("position", 0),
+                        "duration": current["track"].get("duration", 0),
                         "track": track(current["track"]),
                     },
                     "upcoming": [queue_row(entry) for entry in upcoming],
                     "previous": [queue_row(entry) for entry in previous],
                     "truncated": queue["truncated"],
                 }
-            except (ValueError, KeyError, TypeError) as error:
+            except (ValueError, KeyError, TypeError, AttributeError) as error:
                 raise RequestError(503, "Sonora CLI returned an unsupported response.") from error
 
     def command(self, body):
@@ -74,11 +85,16 @@ class Sonora:
             arguments = (name,)
         elif name == "previous":
             arguments = ("prev",)
-        elif name == "select":
+        elif name in ("select", "seek"):
             uid = body.get("uid")
             if not isinstance(uid, str) or not uid.isprintable() or not 1 <= len(uid) <= 128:
                 raise RequestError(400, "Invalid queue entry.")
-            arguments = ("queue", "select", "--", uid)
+            arguments = ("queue", name, "--", uid)
+            if name == "seek":
+                position = body.get("position")
+                if type(position) is not int or not 0 <= position <= 2**31 - 1:
+                    raise RequestError(400, "Invalid playback position.")
+                arguments += (str(position),)
         elif name in ("add", "play-next"):
             query = body.get("query")
             local = body.get("local", False)

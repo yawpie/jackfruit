@@ -14,12 +14,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputFilter;
 import android.text.TextUtils;
+import android.text.format.DateUtils;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -67,6 +69,11 @@ public final class MainActivity extends Activity {
     private TextView playback;
     private TextView title;
     private TextView artists;
+    private SeekBar progress;
+    private TextView elapsed;
+    private TextView duration;
+    private String seekUid;
+    private String dragUid;
     private View player;
     private View queue;
     private LinearLayout queueItems;
@@ -168,6 +175,7 @@ public final class MainActivity extends Activity {
         hasUpcoming = false;
         hasPrevious = false;
         loading = false;
+        showProgress(null, false);
         shownQueue = null;
         title.setText(R.string.no_track);
         artists.setText("");
@@ -282,6 +290,7 @@ public final class MainActivity extends Activity {
         hasTrack = track != null;
         loading = status.equals("loading");
         playing = status.equals("playing");
+        showProgress(current, hasTrack && (playing || status.equals("paused")));
         title.setText(hasTrack ? track.optString("title") : getString(R.string.no_track));
         artists.setText(artistNames(track));
         playback.setText(switch (status) {
@@ -311,6 +320,32 @@ public final class MainActivity extends Activity {
         if (truncated) {
             queueItems.addView(text(getString(R.string.queue_truncated), 14, SUBTLE, false));
         }
+    }
+
+    private void showProgress(JSONObject current, boolean playable) {
+        int total = current == null ? 0 : Math.max(0, current.optInt("duration", 0));
+        seekUid = playable && total > 0 && !current.isNull("uid") ? current.optString("uid") : null;
+        if (dragUid != null && dragUid.equals(seekUid)) {
+            return;
+        }
+        int position = current == null ? 0 : Math.max(0, current.optInt("position", 0));
+        if (total > 0) {
+            position = Math.min(position, total);
+        }
+        progress.setMax(total);
+        progress.setProgress(total > 0 ? position : 0);
+        elapsed.setText(DateUtils.formatElapsedTime(position));
+        duration.setText(total > 0 ? DateUtils.formatElapsedTime(total) : "–:––");
+    }
+
+    private void seekTo(int seconds) {
+        if (seekUid == null || !progress.isEnabled()) {
+            return;
+        }
+        Map<String, Object> arguments = new HashMap<>();
+        arguments.put("uid", seekUid);
+        arguments.put("position", seconds);
+        send("seek", arguments);
     }
 
     private void addTracks(int label, JSONArray tracks) {
@@ -364,6 +399,10 @@ public final class MainActivity extends Activity {
         play.setEnabled(canSend && !loading && (hasTrack || hasUpcoming));
         previous.setEnabled(canSend && hasPrevious);
         next.setEnabled(canSend && hasUpcoming);
+        progress.setEnabled(canSend && seekUid != null);
+        if (!progress.isEnabled()) {
+            dragUid = null;
+        }
         for (int i = 0; i < queueItems.getChildCount(); i++) {
             View row = queueItems.getChildAt(i);
             if (row.isClickable()) {
@@ -461,6 +500,41 @@ public final class MainActivity extends Activity {
         below(card, title, 8);
         artists = text("", 16, SUBTLE, false);
         card.addView(artists);
+        progress = new SeekBar(this);
+        progress.setMinimumHeight(dp(48));
+        progress.setContentDescription(getString(R.string.seek));
+        progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+                dragUid = seekUid;
+            }
+
+            @Override
+            public void onProgressChanged(SeekBar bar, int value, boolean fromUser) {
+                if (fromUser && (dragUid == null || dragUid.equals(seekUid))) {
+                    elapsed.setText(DateUtils.formatElapsedTime(value));
+                    if (dragUid == null && !bar.isPressed()) {
+                        seekTo(value); // Keyboard and accessibility actions have no touch callbacks.
+                    }
+                }
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                if (dragUid != null && dragUid.equals(seekUid)) {
+                    seekTo(bar.getProgress());
+                }
+                dragUid = null;
+            }
+        });
+        below(card, progress, 8);
+        LinearLayout times = new LinearLayout(this);
+        elapsed = text("", 13, SUBTLE, false);
+        duration = text("", 13, SUBTLE, false);
+        times.addView(elapsed, new LinearLayout.LayoutParams(0, -2, 1));
+        times.addView(duration);
+        card.addView(times);
+        showProgress(null, false);
         play = button(R.string.play, true);
         play.setOnClickListener(view -> send(playing ? "pause" : "play", Collections.emptyMap()));
         previous = button(R.string.prev, false);
