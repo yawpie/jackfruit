@@ -87,6 +87,20 @@ class BridgeTest(unittest.TestCase):
         self.assertEqual(400, self.request("/v1/command", {"name": "seek"}, token)[0])
         self.assertEqual(400, self.request("/v1/command", {"name": "add", "query": True}, token)[0])
 
+    def test_queue_selection_uses_occurrences_even_for_duplicate_tracks(self):
+        _, result = self.request("/v1/pair", {"code": self.server.pair_code})
+        token = result["token"]
+        for section, uid in (("previous", "row-1"), ("upcoming", "row-3")):
+            self.queue[section] = [{"uid": uid, "track": self.track}]
+            _, state = self.request("/v1/state", token=token)
+            self.assertEqual(uid, state[section][0]["uid"])
+            command = {"name": "select", "uid": uid}
+            self.assertEqual(200, self.request("/v1/command", command, token)[0])
+            self.assertEqual(["queue", "select", "--", uid], self.arguments[-1])
+        self.assertEqual(400, self.request("/v1/command", {"name": "select"}, token)[0])
+        self.assertEqual(200, self.request("/v1/command", {"name": "previous"}, token)[0])
+        self.assertEqual(["prev"], self.arguments[-1])
+
     def test_expired_code_cannot_pair(self):
         self.server.pair_deadline = time.monotonic() - 1
         self.assertEqual(403, self.request("/v1/pair", {"code": self.server.pair_code})[0])

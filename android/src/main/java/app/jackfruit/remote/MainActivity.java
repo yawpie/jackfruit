@@ -30,7 +30,10 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -56,6 +59,8 @@ public final class MainActivity extends Activity {
     private boolean playing;
     private boolean hasTrack;
     private boolean hasUpcoming;
+    private boolean hasPrevious;
+    private boolean loading;
     private String shownQueue;
     private TextView connection;
     private TextView pairHelp;
@@ -67,6 +72,7 @@ public final class MainActivity extends Activity {
     private LinearLayout queueItems;
     private Button pair;
     private Button play;
+    private Button previous;
     private Button next;
     private Button add;
 
@@ -160,6 +166,8 @@ public final class MainActivity extends Activity {
         playing = false;
         hasTrack = false;
         hasUpcoming = false;
+        hasPrevious = false;
+        loading = false;
         shownQueue = null;
         title.setText(R.string.no_track);
         artists.setText("");
@@ -197,7 +205,7 @@ public final class MainActivity extends Activity {
         if (isDestroyed()) {
             return;
         }
-        if (remote == target && foreground) {
+        if (remote == target && foreground && !commandPending) {
             if (error == null) {
                 renderState(state);
                 online = true;
@@ -229,7 +237,7 @@ public final class MainActivity extends Activity {
         connection.setText(error instanceof SSLException ? R.string.identity_changed : R.string.connection_lost);
     }
 
-    private void send(String name, String query, boolean local) {
+    private void send(String name, Map<String, ?> arguments) {
         Remote target = remote;
         if (target == null || !online || commandPending) {
             return;
@@ -240,7 +248,7 @@ public final class MainActivity extends Activity {
         io.execute(() -> {
             Exception failure = null;
             try {
-                target.command(name, query, local);
+                target.command(name, arguments);
             } catch (Exception error) {
                 failure = error;
             }
@@ -253,7 +261,9 @@ public final class MainActivity extends Activity {
                 online = false;
                 if (result != null && remote == target && foreground) {
                     if (result instanceof Remote.HttpError && ((Remote.HttpError) result).status == 422) {
-                        Toast.makeText(this, R.string.queue_failed, Toast.LENGTH_LONG).show();
+                        int error = name.equals("add") || name.equals("play-next")
+                                ? R.string.queue_failed : R.string.command_failed;
+                        Toast.makeText(this, error, Toast.LENGTH_LONG).show();
                     } else {
                         showConnectionError(result);
                         Toast.makeText(this, R.string.command_failed, Toast.LENGTH_LONG).show();
@@ -270,7 +280,8 @@ public final class MainActivity extends Activity {
         JSONObject track = current == null ? null : current.optJSONObject("track");
         String status = current == null ? "" : current.optString("state");
         hasTrack = track != null;
-        playing = status.equals("playing") || status.equals("loading");
+        loading = status.equals("loading");
+        playing = status.equals("playing");
         title.setText(hasTrack ? track.optString("title") : getString(R.string.no_track));
         artists.setText(artistNames(track));
         playback.setText(switch (status) {
@@ -285,6 +296,7 @@ public final class MainActivity extends Activity {
         JSONArray previous = state.optJSONArray("previous");
         boolean truncated = state.optBoolean("truncated");
         hasUpcoming = upcoming != null && upcoming.length() > 0;
+        hasPrevious = previous != null && previous.length() > 0;
         String snapshot = String.valueOf(upcoming) + previous + truncated;
         if (snapshot.equals(shownQueue)) {
             return;
@@ -311,13 +323,21 @@ public final class MainActivity extends Activity {
         for (int index = 0; index < tracks.length(); index++) {
             JSONObject track = tracks.optJSONObject(index);
             if (track != null) {
-                TextView row = text(track.optString("title"), 16, TEXT, false);
-                row.setPadding(0, dp(8), 0, 0);
-                queueItems.addView(row);
+                LinearLayout row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setMinimumHeight(dp(48));
+                row.setPadding(0, dp(8), 0, dp(8));
+                row.addView(text(track.optString("title"), 16, TEXT, false));
                 String performer = artistNames(track);
                 if (!performer.isEmpty()) {
-                    queueItems.addView(text(performer, 14, SUBTLE, false));
+                    row.addView(text(performer, 14, SUBTLE, false));
                 }
+                String uid = track.isNull("uid") ? "" : track.optString("uid");
+                if (!uid.isEmpty()) {
+                    row.setOnClickListener(view -> send("select", Collections.singletonMap("uid", uid)));
+                    row.setFocusable(true);
+                }
+                queueItems.addView(row);
             }
         }
     }
@@ -341,8 +361,15 @@ public final class MainActivity extends Activity {
         pairHelp.setVisibility(paired ? View.GONE : View.VISIBLE);
         player.setVisibility(paired ? View.VISIBLE : View.GONE);
         queue.setVisibility(paired ? View.VISIBLE : View.GONE);
-        play.setEnabled(canSend && (hasTrack || hasUpcoming));
-        next.setEnabled(canSend && (hasTrack || hasUpcoming));
+        play.setEnabled(canSend && !loading && (hasTrack || hasUpcoming));
+        previous.setEnabled(canSend && hasPrevious);
+        next.setEnabled(canSend && hasUpcoming);
+        for (int i = 0; i < queueItems.getChildCount(); i++) {
+            View row = queueItems.getChildAt(i);
+            if (row.isClickable()) {
+                row.setEnabled(canSend);
+            }
+        }
         add.setEnabled(canSend);
     }
 
@@ -384,7 +411,10 @@ public final class MainActivity extends Activity {
             return;
         }
         dialog.dismiss();
-        send(command, query, local.isChecked());
+        Map<String, Object> arguments = new HashMap<>();
+        arguments.put("query", query);
+        arguments.put("local", local.isChecked());
+        send(command, arguments);
     }
 
     private void buildScreen() {
@@ -432,10 +462,13 @@ public final class MainActivity extends Activity {
         artists = text("", 16, SUBTLE, false);
         card.addView(artists);
         play = button(R.string.play, true);
-        play.setOnClickListener(view -> send(playing ? "pause" : "play", null, false));
+        play.setOnClickListener(view -> send(playing ? "pause" : "play", Collections.emptyMap()));
+        previous = button(R.string.prev, false);
+        previous.setOnClickListener(view -> send("previous", Collections.emptyMap()));
         next = button(R.string.next, false);
-        next.setOnClickListener(view -> send("next", null, false));
+        next.setOnClickListener(view -> send("next", Collections.emptyMap()));
         below(card, play, 16);
+        below(card, previous, 8);
         below(card, next, 8);
         below(content, card, 24);
 

@@ -61,8 +61,8 @@ class Sonora:
                         "state": current["state"],
                         "track": track(current["track"]),
                     },
-                    "upcoming": [track(entry["track"]) for entry in upcoming],
-                    "previous": [track(entry["track"]) for entry in previous],
+                    "upcoming": [queue_row(entry) for entry in upcoming],
+                    "previous": [queue_row(entry) for entry in previous],
                     "truncated": queue["truncated"],
                 }
             except (ValueError, KeyError, TypeError) as error:
@@ -72,6 +72,13 @@ class Sonora:
         name = body.get("name")
         if name in ("play", "pause", "next"):
             arguments = (name,)
+        elif name == "previous":
+            arguments = ("prev",)
+        elif name == "select":
+            uid = body.get("uid")
+            if not isinstance(uid, str) or not uid.isprintable() or not 1 <= len(uid) <= 128:
+                raise RequestError(400, "Invalid queue entry.")
+            arguments = ("queue", "select", "--", uid)
         elif name in ("add", "play-next"):
             query = body.get("query")
             local = body.get("local", False)
@@ -89,6 +96,10 @@ class Sonora:
 
 def track(item):
     return {"title": item["title"], "artists": item["artists"]}
+
+
+def queue_row(entry):
+    return {**track(entry["track"]), "uid": entry.get("uid")}
 
 
 class Bridge(ThreadingHTTPServer):

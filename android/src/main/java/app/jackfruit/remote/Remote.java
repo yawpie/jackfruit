@@ -16,6 +16,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.cert.CertificateException;
 import java.security.cert.X509Certificate;
+import java.util.Map;
 import java.util.regex.Pattern;
 
 import javax.net.ssl.HttpsURLConnection;
@@ -101,12 +102,8 @@ final class Remote {
         return request("/v1/state", null);
     }
 
-    void command(String name, String query, boolean local) throws IOException, JSONException {
-        JSONObject body = new JSONObject().put("name", name);
-        if (query != null) {
-            body.put("query", query).put("local", local);
-        }
-        request("/v1/command", body);
+    void command(String name, Map<String, ?> arguments) throws IOException, JSONException {
+        request("/v1/command", new JSONObject(arguments).put("name", name));
     }
 
     private JSONObject request(String path, JSONObject body) throws IOException, JSONException {
