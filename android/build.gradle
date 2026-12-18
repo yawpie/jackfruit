@@ -1,5 +1,10 @@
 plugins {
     id 'com.android.application' version '8.11.1'
+    id 'org.jetbrains.kotlin.android' version '2.2.20'
+}
+
+kotlin {
+    compilerOptions.jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
 }
 
 android {
@@ -21,6 +26,8 @@ android {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
     implementation 'androidx.core:core:1.16.0'
     implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
 }
