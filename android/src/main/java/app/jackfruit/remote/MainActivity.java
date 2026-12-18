@@ -7,6 +7,7 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -382,7 +383,8 @@ public final class MainActivity extends Activity {
                     icon.setImageResource(R.drawable.ic_play);
                     icon.setColorFilter(ACCENT);
                     row.addView(icon, dp(24), dp(24));
-                    row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFA48B), null, null));
+                    row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFA48B),
+                            null, new ColorDrawable(Color.WHITE)));
                     row.setOnClickListener(view -> send("select", Collections.singletonMap("uid", uid)));
                     row.setFocusable(true);
                 }
