@@ -7,7 +7,9 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,10 +17,13 @@ import android.os.Looper;
 import android.text.InputFilter;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -78,9 +83,9 @@ public final class MainActivity extends Activity {
     private View queue;
     private LinearLayout queueItems;
     private Button pair;
-    private Button play;
-    private Button previous;
-    private Button next;
+    private ImageButton play;
+    private ImageButton previous;
+    private ImageButton next;
     private Button add;
 
     @Override
@@ -299,7 +304,8 @@ public final class MainActivity extends Activity {
             case "loading" -> R.string.loading;
             default -> R.string.idle;
         });
-        play.setText(playing ? R.string.pause : R.string.play);
+        play.setImageResource(playing ? R.drawable.ic_pause : R.drawable.ic_play);
+        play.setContentDescription(getString(playing ? R.string.pause : R.string.play));
 
         JSONArray upcoming = state.optJSONArray("upcoming");
         JSONArray previous = state.optJSONArray("previous");
@@ -359,16 +365,24 @@ public final class MainActivity extends Activity {
             JSONObject track = tracks.optJSONObject(index);
             if (track != null) {
                 LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.VERTICAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
                 row.setMinimumHeight(dp(48));
-                row.setPadding(0, dp(8), 0, dp(8));
-                row.addView(text(track.optString("title"), 16, TEXT, false));
+                row.setPadding(0, dp(10), 0, dp(10));
+                LinearLayout info = new LinearLayout(this);
+                info.setOrientation(LinearLayout.VERTICAL);
+                info.addView(text(track.optString("title"), 16, TEXT, true));
                 String performer = artistNames(track);
                 if (!performer.isEmpty()) {
-                    row.addView(text(performer, 14, SUBTLE, false));
+                    info.addView(text(performer, 14, SUBTLE, false));
                 }
+                row.addView(info, new LinearLayout.LayoutParams(0, -2, 1));
                 String uid = track.isNull("uid") ? "" : track.optString("uid");
                 if (!uid.isEmpty()) {
+                    ImageView icon = new ImageView(this);
+                    icon.setImageResource(R.drawable.ic_play);
+                    icon.setColorFilter(ACCENT);
+                    row.addView(icon, dp(24), dp(24));
+                    row.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFA48B), null, null));
                     row.setOnClickListener(view -> send("select", Collections.singletonMap("uid", uid)));
                     row.setFocusable(true);
                 }
@@ -392,6 +406,7 @@ public final class MainActivity extends Activity {
         boolean paired = remote != null;
         boolean canSend = online && !commandPending;
         pair.setText(paired ? R.string.forget : R.string.pair);
+        pair.setContentDescription(getString(paired ? R.string.disconnect : R.string.pair));
         pair.setEnabled(!pairing && !commandPending);
         pairHelp.setVisibility(paired ? View.GONE : View.VISIBLE);
         player.setVisibility(paired ? View.VISIBLE : View.GONE);
@@ -407,6 +422,7 @@ public final class MainActivity extends Activity {
             View row = queueItems.getChildAt(i);
             if (row.isClickable()) {
                 row.setEnabled(canSend);
+                row.setAlpha(canSend ? 1f : 0.55f);
             }
         }
         add.setEnabled(canSend);
@@ -468,21 +484,26 @@ public final class MainActivity extends Activity {
         });
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(22), dp(28), dp(22), dp(28));
+        content.setPadding(dp(20), dp(16), dp(20), dp(28));
         scroll.addView(content);
         setContentView(scroll);
 
-        TextView heading = text(getString(R.string.app_name), 32, TEXT, true);
+        TextView heading = text(getString(R.string.app_name), 25, TEXT, true);
+        Drawable logo = getDrawable(R.mipmap.ic_launcher_round);
+        logo.setBounds(0, 0, dp(40), dp(40));
+        heading.setCompoundDrawablesRelative(logo, null, null, null);
+        heading.setCompoundDrawablePadding(dp(8));
+        heading.setGravity(Gravity.CENTER_VERTICAL);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             heading.setAccessibilityHeading(true);
         }
-        content.addView(heading);
-        connection = text("", 15, ACCENT, false);
+        pair = button(R.string.pair, false);
+        content.addView(header(heading, pair));
+        connection = text("", 14, SUBTLE, false);
         connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         content.addView(connection);
         pairHelp = text(getString(R.string.pair_help), 16, SUBTLE, false);
         below(content, pairHelp, 14);
-        pair = button(R.string.pair, true);
         pair.setOnClickListener(view -> {
             if (remote == null) {
                 startScanner();
@@ -490,18 +511,17 @@ public final class MainActivity extends Activity {
                 forget(R.string.unpaired);
             }
         });
-        below(content, pair, 14);
 
         LinearLayout card = card();
         player = card;
         playback = text(getString(R.string.idle), 14, ACCENT, true);
         card.addView(playback);
-        title = text(getString(R.string.no_track), 25, TEXT, true);
-        below(card, title, 8);
+        title = text(getString(R.string.no_track), 28, TEXT, true);
+        below(card, title, 12);
         artists = text("", 16, SUBTLE, false);
         card.addView(artists);
         progress = new SeekBar(this);
-        progress.setMinimumHeight(dp(48));
+        progress.setPadding(dp(8), 0, dp(8), 0);
         progress.setContentDescription(getString(R.string.seek));
         progress.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
@@ -527,7 +547,7 @@ public final class MainActivity extends Activity {
                 dragUid = null;
             }
         });
-        below(card, progress, 8);
+        card.addView(progress, -1, dp(48));
         LinearLayout times = new LinearLayout(this);
         elapsed = text("", 13, SUBTLE, false);
         duration = text("", 13, SUBTLE, false);
@@ -535,39 +555,71 @@ public final class MainActivity extends Activity {
         times.addView(duration);
         card.addView(times);
         showProgress(null, false);
-        play = button(R.string.play, true);
+        play = transport(R.drawable.ic_play, R.string.play, true);
         play.setOnClickListener(view -> send(playing ? "pause" : "play", Collections.emptyMap()));
-        previous = button(R.string.prev, false);
+        previous = transport(R.drawable.ic_skip, R.string.prev, false);
+        previous.setScaleX(-1);
         previous.setOnClickListener(view -> send("previous", Collections.emptyMap()));
-        next = button(R.string.next, false);
+        next = transport(R.drawable.ic_skip, R.string.next, false);
         next.setOnClickListener(view -> send("next", Collections.emptyMap()));
-        below(card, play, 16);
-        below(card, previous, 8);
-        below(card, next, 8);
-        below(content, card, 24);
+        LinearLayout controls = new LinearLayout(this);
+        controls.setGravity(Gravity.CENTER);
+        controls.addView(previous, dp(56), dp(56));
+        LinearLayout.LayoutParams center = new LinearLayout.LayoutParams(dp(66), dp(66));
+        center.setMargins(dp(16), 0, dp(16), 0);
+        controls.addView(play, center);
+        controls.addView(next, dp(56), dp(56));
+        below(card, controls, 12);
+        below(content, card, 16);
 
-        LinearLayout list = card();
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
         queue = list;
         TextView listHeading = text(getString(R.string.queue), 22, TEXT, true);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             listHeading.setAccessibilityHeading(true);
         }
-        list.addView(listHeading);
-        add = button(R.string.add, false);
+        add = button(R.string.add, true);
         add.setOnClickListener(view -> addDialog());
-        below(list, add, 10);
+        list.addView(header(listHeading, add));
         queueItems = new LinearLayout(this);
         queueItems.setOrientation(LinearLayout.VERTICAL);
-        below(list, queueItems, 8);
-        below(content, list, 14);
+        list.addView(queueItems);
+        below(content, list, 20);
+    }
+
+    private LinearLayout header(TextView label, Button action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        row.addView(action);
+        return row;
+    }
+
+    private ImageButton transport(int icon, int label, boolean primary) {
+        ImageButton control = new ImageButton(this);
+        control.setImageResource(icon);
+        control.setContentDescription(getString(label));
+        control.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        int inset = dp(primary ? 14 : 11);
+        control.setPadding(inset, inset, inset, inset);
+        int[][] states = {{-android.R.attr.state_enabled}, {}};
+        control.setImageTintList(new ColorStateList(states,
+                new int[]{0x66CABDB7, primary ? BACKGROUND : TEXT}));
+        GradientDrawable circle = new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);
+        circle.setColor(new ColorStateList(states,
+                new int[]{primary ? SURFACE : Color.TRANSPARENT, primary ? ACCENT : Color.TRANSPARENT}));
+        control.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), circle, null));
+        return control;
     }
 
     private LinearLayout card() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(SURFACE);
+        GradientDrawable background = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(77, 52, 45), SURFACE});
         background.setCornerRadius(dp(20));
         card.setBackground(background);
         return card;
@@ -591,8 +643,11 @@ public final class MainActivity extends Activity {
         button.setMinHeight(dp(48));
         int[][] states = {{-android.R.attr.state_enabled}, {}};
         button.setTextColor(new ColorStateList(states, new int[]{SUBTLE, primary ? BACKGROUND : TEXT}));
-        button.setBackgroundTintList(new ColorStateList(states,
-                new int[]{Color.rgb(62, 56, 53), primary ? ACCENT : Color.rgb(77, 64, 59)}));
+        GradientDrawable pill = new GradientDrawable();
+        pill.setCornerRadius(dp(24));
+        pill.setColor(new ColorStateList(states, new int[]{SURFACE, primary ? ACCENT : SURFACE}));
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), pill, null));
+        button.setPadding(dp(16), 0, dp(16), 0);
         return button;
     }
 

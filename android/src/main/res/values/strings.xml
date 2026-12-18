@@ -2,7 +2,8 @@
 <resources>
     <string name="app_name">Jackfruit</string>
     <string name="pair">Pindai QR</string>
-    <string name="forget">Lepas perangkat</string>
+    <string name="forget">Lepas</string>
+    <string name="disconnect">Lepas perangkat</string>
     <string name="pair_help">Buka Sonora di PC (Pengaturan → Pemutaran → Jackfruit), lalu pindai QR saat HP dan PC terhubung ke jaringan Wi-Fi yang sama.</string>
     <string name="scan_prompt">Arahkan kamera ke QR Jackfruit</string>
     <string name="pairing">Memasangkan…</string>
